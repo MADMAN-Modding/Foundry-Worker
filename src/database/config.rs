@@ -10,7 +10,7 @@ use crate::{getset, util::database::ids_from_json};
 getset! {
 /// Config Structure to Represent Row in config table
 ///
-/// |   guid   | dms             | admins      | foundry_status_channel          | World Id                |
+/// |   guid   | dms             | admins      | foundry_status_channel          | world_id                |
 /// |----------|-----------------|-------------|---------------------------------|-------------------------|
 /// | Guild ID | Dungeon Masters | Admin Users | Channel to Send Foundry Updates | ID of the Foundry World |
 #[derive(Debug, Default, PartialEq)]
@@ -97,7 +97,7 @@ mod tests {
             vec![user(10), user(11)],
             vec![user(20)],
             ChannelId::new(5),
-            "world".to_string(),
+            "world".to_string()
         )
     }
 

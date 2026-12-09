@@ -1,5 +1,6 @@
 use std::{sync::LazyLock, time::Duration};
 
+use log::debug;
 use reqwest::Client;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -111,28 +112,42 @@ pub async fn get_actor(client_id: &str, uuid: &str) -> Result<Value, reqwest::Er
     get_data("/get", &[("clientId", client_id), ("uuid", uuid)]).await
 }
 
-fn roll_body(formula: &str, actor_uuid: &str) -> Value {
+fn roll_body(formula: &str, actor_id: &str) -> Value {
+    debug!("Formula: {formula}");
     json!({
         "formula": formula,
-        "speaker": actor_uuid,
+        "speaker": format!("Actor.{actor_id}"),
         "createChatMessage": true,
     })
 }
 
 pub async fn roll(
-    client_id: &str,
+    world_id: &str,
     formula: &str,
-    actor_uuid: &str,
-) -> Result<Value, reqwest::Error> {
-    HTTP.post(format!("{}/roll", base_url()))
+    foundry_id: &str,
+    actor_id: &str
+) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
+    let client_id = match resolve_client_id(world_id).await {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return Err(std::io::Error::other("Failed to derive client_id").into());
+        }
+        Err(e) => return Err(e.into()),
+    };
+
+    let response = HTTP
+        .post(format!("{}/roll", base_url()))
         .header("x-api-key", api_key())
-        .query(&[("clientId", client_id)])
-        .json(&roll_body(formula, actor_uuid))
+        .query(&[("clientId", client_id.as_str())])
+        .query(&[("userId", foundry_id)])
+        .json(&roll_body(formula, actor_id))
         .send()
         .await?
         .error_for_status()?
         .json::<Value>()
-        .await
+        .await?;
+
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -170,14 +185,14 @@ mod tests {
             ("GET", "/users") => (
                 200,
                 json!({ "data": [
-                    { "id": "u1", "name": "Alice", "character": { "_id": "a1", "name": "Ayla" } },
+                    { "id": "u1", "name": "Alice", "character": { "_id": "a1", "name": "Bob" } },
                     { "id": "u2", "name": "Bob", "character": null },
                 ]})
                 .to_string(),
             ),
             ("GET", "/get") => (
                 200,
-                json!({ "data": { "name": "Ayla", "items": [] } }).to_string(),
+                json!({ "data": { "name": "Bob", "items": [] } }).to_string(),
             ),
             ("POST", "/roll") => (200, json!({ "total": 14 }).to_string()),
             ("GET", "/garbage") => (200, "not json".to_string()),
@@ -222,12 +237,10 @@ mod tests {
             (401, "{}".to_string())
         };
 
-        REQUESTS.lock().unwrap().push((
-            method,
-            target,
-            headers,
-            String::from_utf8(body).unwrap(),
-        ));
+        REQUESTS
+            .lock()
+            .unwrap()
+            .push((method, target, headers, String::from_utf8(body).unwrap()));
 
         let response = format!(
             "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{payload}",
@@ -329,10 +342,10 @@ mod tests {
     #[test]
     fn roll_body_has_the_relay_shape() {
         assert_eq!(
-            roll_body("1d20+5", "Actor.abc"),
+            roll_body("1d20+5", "1234"),
             json!({
                 "formula": "1d20+5",
-                "speaker": "Actor.abc",
+                "speaker": "Actor.1234",
                 "createChatMessage": true,
             })
         );
@@ -342,7 +355,10 @@ mod tests {
     async fn resolve_client_id_finds_the_online_client() {
         relay().await;
 
-        assert_eq!(resolve_client_id("w1").await.unwrap().as_deref(), Some("c1"));
+        assert_eq!(
+            resolve_client_id("w1").await.unwrap().as_deref(),
+            Some("c1")
+        );
         assert_eq!(resolve_client_id("w2").await.unwrap(), None);
         assert_eq!(resolve_client_id("missing").await.unwrap(), None);
     }
@@ -375,7 +391,7 @@ mod tests {
 
         let actor = get_actor("client-2", "Actor.xyz").await.unwrap();
 
-        assert_eq!(actor["name"], "Ayla");
+        assert_eq!(actor["name"], "Bob");
         assert!(seen("GET", "/get?clientId=client-2&uuid=Actor.xyz").is_some());
     }
 
@@ -383,16 +399,23 @@ mod tests {
     async fn roll_posts_the_formula_as_json() {
         relay().await;
 
-        let result = roll("client-3", "2d6", "Actor.roller").await.unwrap();
+        let result = roll("w1", "2d6", "abcd", "1234").await.unwrap();
 
         assert_eq!(result["total"], 14);
 
-        let (_, _, _, body) = seen("POST", "/roll?clientId=client-3").unwrap();
+        let (_, _, _, body) = seen("POST", "/roll?clientId=c1&userId=abcd").unwrap();
 
         assert_eq!(
             serde_json::from_str::<Value>(&body).unwrap(),
-            roll_body("2d6", "Actor.roller")
+            roll_body("2d6", "1234")
         );
+    }
+
+    #[tokio::test]
+    async fn roll_errors_when_world_has_no_online_client() {
+        relay().await;
+
+        assert!(roll("missing", "2d6", "abcd", "1234").await.is_err());
     }
 
     #[tokio::test]

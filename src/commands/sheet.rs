@@ -514,7 +514,7 @@ mod tests {
 
     fn actor() -> Value {
         json!({
-            "name": "Ayla",
+            "name": "Bob",
             "system": {
                 "abilities": {
                     "str": { "value": 8, "proficient": 0 },
@@ -714,7 +714,7 @@ mod tests {
     fn overview_summarizes_the_character() {
         let embed = embed(overview_embed);
 
-        assert_eq!(embed["title"], "Ayla");
+        assert_eq!(embed["title"], "Bob");
         assert_eq!(embed["description"], "Level 5 Fighter 3 / Wizard 2\nElf - Sage");
         assert_eq!(field(&embed, "HP"), Some("▰▰▰▰▱▱▱▱▱▱ 20/43 (+5 temp)"));
         assert_eq!(field(&embed, "AC"), Some("13"));
@@ -754,7 +754,7 @@ mod tests {
     fn abilities_show_scores_modifiers_and_saves() {
         let embed = embed(abilities_embed);
 
-        assert_eq!(embed["title"], "Ayla - Abilities");
+        assert_eq!(embed["title"], "Bob - Abilities");
         assert_eq!(embed["fields"].as_array().unwrap().len(), ABILITIES.len());
         assert_eq!(field(&embed, "Strength"), Some("8 (-1)\nSave -1"));
         assert_eq!(field(&embed, "Dexterity"), Some("16 (+3)\nSave +6 ●"));
@@ -802,7 +802,7 @@ mod tests {
 
     #[test]
     fn spells_without_any_say_so() {
-        let embed = serde_json::to_value(spells_embed(&json!({ "name": "Ayla" }))).unwrap();
+        let embed = serde_json::to_value(spells_embed(&json!({ "name": "Bob" }))).unwrap();
 
         assert_eq!(embed["description"], "No spells");
     }

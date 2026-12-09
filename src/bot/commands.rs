@@ -9,15 +9,13 @@ use serenity::{
 
 use crate::{
     bot::bot::Bot,
-    commands::{character::bind_foundry_user_command, sheet::sheet_command},
+    commands::{character::bind_foundry_user_command, roll::roll_command, sheet::sheet_command},
     database::config::Config,
     util::{
         collections::{add_unique, remove_item},
         database::{insert_struct, load_config},
         logging::log_result,
-        wrappers::{
-            get_channel_arg, get_id_arg, get_user_arg, quick_create_interaction_response,
-        },
+        wrappers::{get_channel_arg, get_id_arg, get_user_arg, quick_create_interaction_response},
     },
 };
 
@@ -33,6 +31,7 @@ pub fn create_commands() -> Vec<CreateCommand> {
         set_world_id_command(),
         bind_foundry_user_command(),
         sheet_command(),
+        roll_command(),
     ]
 }
 
@@ -44,9 +43,9 @@ fn single_option_command(
     option: &str,
     option_description: &str,
 ) -> CreateCommand {
-    CreateCommand::new(name).description(description).add_option(
-        CreateCommandOption::new(kind, option, option_description).required(true),
-    )
+    CreateCommand::new(name)
+        .description(description)
+        .add_option(CreateCommandOption::new(kind, option, option_description).required(true))
 }
 
 /// The invoking member's id and Discord permissions, if the command came from a guild
@@ -353,7 +352,12 @@ mod tests {
     fn names() -> Vec<String> {
         create_commands()
             .into_iter()
-            .map(|command| serde_json::to_value(command).unwrap()["name"].as_str().unwrap().to_string())
+            .map(|command| {
+                serde_json::to_value(command).unwrap()["name"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
             .collect()
     }
 
@@ -370,6 +374,7 @@ mod tests {
                 "bind_foundry_user",
                 "remove_admin",
                 "remove_dm",
+                "roll",
                 "set_foundry_status_channel",
                 "set_world_id",
                 "sheet",
@@ -405,12 +410,16 @@ mod tests {
                 .unwrap()
         };
 
-        assert_eq!(find("set_foundry_status_channel")["options"][0]["name"], "channel");
+        assert_eq!(
+            find("set_foundry_status_channel")["options"][0]["name"],
+            "channel"
+        );
         assert_eq!(find("add_dm")["options"][0]["name"], "user");
         assert_eq!(find("remove_dm")["options"][0]["name"], "user");
         assert_eq!(find("add_admin")["options"][0]["name"], "user");
         assert_eq!(find("remove_admin")["options"][0]["name"], "user");
         assert_eq!(find("set_world_id")["options"][0]["name"], "id");
+        assert_eq!(find("roll")["options"][0]["name"], "formula");
     }
 
     #[test]
@@ -432,7 +441,10 @@ mod tests {
 
     #[test]
     fn admin_check_requires_a_member() {
-        assert_eq!(admin_check(&Config::default(), None), Err("Internal Server Error"));
+        assert_eq!(
+            admin_check(&Config::default(), None),
+            Err("Internal Server Error")
+        );
     }
 
     #[test]
@@ -440,7 +452,13 @@ mod tests {
         let mut config = Config::default();
         config.set_admins(vec![UserId::new(5)]);
 
-        assert_eq!(admin_check(&config, Some((UserId::new(1), Some(Permissions::ADMINISTRATOR)))), Ok(()));
+        assert_eq!(
+            admin_check(
+                &config,
+                Some((UserId::new(1), Some(Permissions::ADMINISTRATOR)))
+            ),
+            Ok(())
+        );
         assert_eq!(admin_check(&config, Some((UserId::new(5), None))), Ok(()));
     }
 
@@ -449,9 +467,15 @@ mod tests {
         let mut config = Config::default();
         config.set_dms(vec![UserId::new(7)]);
 
-        assert_eq!(admin_check(&config, Some((UserId::new(7), None))), Err(NOT_ADMIN));
         assert_eq!(
-            admin_check(&config, Some((UserId::new(1), Some(Permissions::SEND_MESSAGES)))),
+            admin_check(&config, Some((UserId::new(7), None))),
+            Err(NOT_ADMIN)
+        );
+        assert_eq!(
+            admin_check(
+                &config,
+                Some((UserId::new(1), Some(Permissions::SEND_MESSAGES)))
+            ),
             Err(NOT_ADMIN)
         );
     }
@@ -460,7 +484,10 @@ mod tests {
     fn caller_reads_the_member() {
         let interaction = command("add_dm", user_option(50), 9, ADMIN);
 
-        assert_eq!(caller(&interaction), Some((UserId::new(9), Some(Permissions::ADMINISTRATOR))));
+        assert_eq!(
+            caller(&interaction),
+            Some((UserId::new(9), Some(Permissions::ADMINISTRATOR)))
+        );
     }
 
     #[tokio::test]
@@ -527,7 +554,10 @@ mod tests {
         let bot = test_bot().await;
         let remove = command("remove_dm", user_option(50), 1, ADMIN);
 
-        assert_eq!(content(remove_dm_inner(&bot, &remove).await), "<@50> is not a DM");
+        assert_eq!(
+            content(remove_dm_inner(&bot, &remove).await),
+            "<@50> is not a DM"
+        );
     }
 
     #[tokio::test]
@@ -535,7 +565,8 @@ mod tests {
         let bot = test_bot().await;
 
         add_dm_inner(&bot, &command("add_dm", user_option(50), 1, ADMIN)).await;
-        let text = content(remove_dm_inner(&bot, &command("remove_dm", user_option(50), 2, NONE)).await);
+        let text =
+            content(remove_dm_inner(&bot, &command("remove_dm", user_option(50), 2, NONE)).await);
 
         assert_eq!(text, NOT_ADMIN);
         assert_eq!(load(bot.get_db()).await.unwrap().get_dms().len(), 1);
@@ -561,12 +592,27 @@ mod tests {
         let add = command("add_admin", user_option(60), 1, ADMIN);
         let remove = command("remove_admin", user_option(60), 1, ADMIN);
 
-        assert_eq!(content(add_admin_inner(&bot, &add).await), "Successfully made <@60> an Admin");
-        assert_eq!(content(add_admin_inner(&bot, &add).await), "User is already an Admin");
-        assert_eq!(load(bot.get_db()).await.unwrap().get_admins(), vec![UserId::new(60)]);
+        assert_eq!(
+            content(add_admin_inner(&bot, &add).await),
+            "Successfully made <@60> an Admin"
+        );
+        assert_eq!(
+            content(add_admin_inner(&bot, &add).await),
+            "User is already an Admin"
+        );
+        assert_eq!(
+            load(bot.get_db()).await.unwrap().get_admins(),
+            vec![UserId::new(60)]
+        );
 
-        assert_eq!(content(remove_admin_inner(&bot, &remove).await), "Removed <@60> as an Admin");
-        assert_eq!(content(remove_admin_inner(&bot, &remove).await), "<@60> is not an Admin");
+        assert_eq!(
+            content(remove_admin_inner(&bot, &remove).await),
+            "Removed <@60> as an Admin"
+        );
+        assert_eq!(
+            content(remove_admin_inner(&bot, &remove).await),
+            "<@60> is not an Admin"
+        );
         assert!(load(bot.get_db()).await.unwrap().get_admins().is_empty());
     }
 
@@ -588,7 +634,8 @@ mod tests {
         let bot = test_bot().await;
 
         let add = content(add_dm_inner(&bot, &command("add_dm", json!([]), 1, ADMIN)).await);
-        let remove = content(remove_admin_inner(&bot, &command("remove_admin", json!([]), 1, ADMIN)).await);
+        let remove =
+            content(remove_admin_inner(&bot, &command("remove_admin", json!([]), 1, ADMIN)).await);
 
         assert_eq!(add, "Missing the user option");
         assert_eq!(remove, "Missing the user option");
@@ -599,7 +646,8 @@ mod tests {
         let bot = test_bot().await;
         let options = json!([{ "name": "id", "type": 3, "value": "world-1" }]);
 
-        let text = content(set_world_id_inner(&bot, &command("set_world_id", options, 1, ADMIN)).await);
+        let text =
+            content(set_world_id_inner(&bot, &command("set_world_id", options, 1, ADMIN)).await);
 
         assert_eq!(text, "Successfully set World Id to: world-1");
         assert_eq!(load(bot.get_db()).await.unwrap().get_world_id(), "world-1");
@@ -624,7 +672,8 @@ mod tests {
         let bot = test_bot().await;
         let options = json!([{ "name": "id", "type": 3, "value": "world-1" }]);
 
-        let text = content(set_world_id_inner(&bot, &command("set_world_id", options, 2, NONE)).await);
+        let text =
+            content(set_world_id_inner(&bot, &command("set_world_id", options, 2, NONE)).await);
 
         assert_eq!(text, NOT_ADMIN);
         assert!(load(bot.get_db()).await.is_err());
@@ -634,7 +683,8 @@ mod tests {
     async fn world_id_requires_the_id_option() {
         let bot = test_bot().await;
 
-        let text = content(set_world_id_inner(&bot, &command("set_world_id", json!([]), 1, ADMIN)).await);
+        let text =
+            content(set_world_id_inner(&bot, &command("set_world_id", json!([]), 1, ADMIN)).await);
 
         assert_eq!(text, "Missing the id option");
     }

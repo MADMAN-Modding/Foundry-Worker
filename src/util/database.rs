@@ -91,6 +91,7 @@ pub async fn load_config(db: &Pool<Sqlite>, guid: GuildId) -> Config {
         Ok(config) => config,
         Err(_) => {
             let mut config = Config::default();
+            
             config.set_guid(guid);
             config
         }

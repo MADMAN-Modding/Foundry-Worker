@@ -7,7 +7,7 @@ getset! {
 #[derive(Debug, PartialEq)]
 pub struct FoundryUser {
     discord_id: UserId,
-    foundry_id: String,
+    foundry_id: String => clone,
     actor_id: String => clone
 }
 }

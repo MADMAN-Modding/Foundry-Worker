@@ -15,6 +15,7 @@ use crate::{
     },
     commands::{
         character::{BIND_PREFIX, bind_foundry_select, bind_foundry_user},
+        roll::roll,
         sheet::{SHEET_PREFIX, sheet, sheet_page},
     },
     util::{database::load, logging::log_result, wrappers::quick_create_interaction_response},
@@ -108,7 +109,9 @@ impl Bot {
         };
 
         if let Some(change) = connection_change(*previous_con_state, new_con) {
-            let embed = CreateEmbed::new().title(change.title()).color(change.color());
+            let embed = CreateEmbed::new()
+                .title(change.title())
+                .color(change.color());
             let builder = CreateMessage::new().embed(embed).tts(true);
 
             let res = config
@@ -151,6 +154,7 @@ impl EventHandler for Bot {
                 "set_world_id" => set_world_id,
                 "bind_foundry_user" => bind_foundry_user,
                 "sheet" => sheet,
+                "roll" => roll,
             });
         }
     }
@@ -159,11 +163,9 @@ impl EventHandler for Bot {
     async fn ready(&self, ctx: Context, ready: Ready) {
         println!("{} is connected!", ready.user.name);
 
-        for command in create_commands() {
-            Command::create_global_command(&ctx.http, command)
-                .await
-                .unwrap();
-        }
+        Command::set_global_commands(&ctx.http, create_commands())
+            .await
+            .unwrap();
     }
 }
 
@@ -174,8 +176,14 @@ mod tests {
 
     #[test]
     fn connection_change_only_fires_on_transitions() {
-        assert_eq!(connection_change(false, true), Some(ConnectionChange::Reconnected));
-        assert_eq!(connection_change(true, false), Some(ConnectionChange::Disconnected));
+        assert_eq!(
+            connection_change(false, true),
+            Some(ConnectionChange::Reconnected)
+        );
+        assert_eq!(
+            connection_change(true, false),
+            Some(ConnectionChange::Disconnected)
+        );
         assert_eq!(connection_change(true, true), None);
         assert_eq!(connection_change(false, false), None);
     }

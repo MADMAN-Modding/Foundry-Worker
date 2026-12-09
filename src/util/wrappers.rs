@@ -56,6 +56,10 @@ arg_getter!(
     /// The `id` option
     get_id_arg, "id", ResolvedValue::String(id) => id, &str
 );
+arg_getter!(
+    /// The `formula` option
+    get_formula_arg, "formula", ResolvedValue::String(formula) => formula, &str
+);
 
 #[cfg(test)]
 mod tests {

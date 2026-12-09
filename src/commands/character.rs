@@ -231,7 +231,7 @@ mod tests {
     #[test]
     fn bind_options_skip_players_without_a_character() {
         let players = players(json!([
-            { "id": "u1", "name": "Alice", "character": { "_id": "a1", "name": "Ayla" } },
+            { "id": "u1", "name": "Alice", "character": { "_id": "a1", "name": "Bob" } },
             { "id": "u2", "name": "Bob", "character": null },
             { "id": "u3", "name": "Gamemaster" },
         ]));
@@ -239,7 +239,7 @@ mod tests {
         let options = serde_json::to_value(bind_options(&players)).unwrap();
 
         assert_eq!(options.as_array().unwrap().len(), 1);
-        assert_eq!(options[0]["label"], "Alice (Ayla)");
+        assert_eq!(options[0]["label"], "Alice (Bob)");
         assert_eq!(options[0]["value"], "u1:a1");
     }
 
