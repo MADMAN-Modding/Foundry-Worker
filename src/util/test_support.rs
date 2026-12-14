@@ -6,7 +6,7 @@ use serenity::{
 };
 use sqlx::{Pool, Sqlite, sqlite::SqlitePoolOptions};
 
-use crate::bot::bot::Bot;
+use crate::bot::Bot;
 
 pub const GUILD: u64 = 100;
 

@@ -4,7 +4,7 @@ use log::info;
 
 use crate::{
     api::pull_character_data::resolve_client_id,
-    bot::bot::Bot,
+    bot::Bot,
     constants,
     util::{database::load, logging::log_result},
 };

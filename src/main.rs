@@ -1,6 +1,7 @@
+#![warn(clippy::all)]
 use std::{env, sync::Arc};
 
-use foundry_worker::{bot::{bot::Bot, connection_check::ConnectionChecker}, constants};
+use foundry_worker::{bot::{Bot, connection_check::ConnectionChecker}, constants};
 use serenity::{
     Client, all::{GatewayIntents, Http}
 };

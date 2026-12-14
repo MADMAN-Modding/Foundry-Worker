@@ -6,4 +6,4 @@ pub mod database;
 pub mod util;
 
 #[doc(hidden)]
-pub use paste;
+pub use pastey;

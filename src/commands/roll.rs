@@ -1,6 +1,6 @@
 use crate::{
     api,
-    bot::bot::Bot,
+    bot::Bot,
     commands::sheet,
     util::{
         database,
@@ -20,7 +20,7 @@ pub fn roll_command() -> CreateCommand {
     let abilities = &sheet::ABILITIES;
     let skills = &sheet::SKILLS;
 
-    let ability_option = abilities.into_iter().fold(
+    let ability_option = abilities.iter().fold(
         CreateCommandOption::new(
             CommandOptionType::String,
             "ability",
@@ -29,7 +29,7 @@ pub fn roll_command() -> CreateCommand {
         |option, ability| option.add_string_choice(ability.1, ability.0),
     );
 
-    let skill_option = skills.into_iter().fold(
+    let skill_option = skills.iter().fold(
         CreateCommandOption::new(
             CommandOptionType::String,
             "skill",
