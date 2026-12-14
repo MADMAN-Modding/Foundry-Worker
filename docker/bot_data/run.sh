@@ -14,36 +14,55 @@ else
 fi
 # dir_exists(path: Text)
 dir_exists__38_v0() {
-    local path_5="${1}"
-    [ -d "${path_5}" ]
+    local path_7="${1}"
+    [ -d "${path_7}" ]
     __status=$?
     ret_dir_exists38_v0="$(( __status == 0 ))"
     return 0
 }
 
 repo_name_3="Foundry-Worker"
-dir_exists__38_v0 "/app/data/${repo_name_3}"
-cloned_6="${ret_dir_exists38_v0}"
-if [ "$(( ! cloned_6 ))" != 0 ]; then
+work_dir_4="/app/data"
+repo_dir_5="${work_dir_4}/${repo_name_3}"
+dir_exists__38_v0 "${repo_dir_5}"
+cloned_8="${ret_dir_exists38_v0}"
+if [ "$(( ! cloned_8 ))" != 0 ]; then
     echo "Repo not cloned, cloning now..."
-    cd /app/data/
+    git clone https://github.com/MADMAN-Modding/${repo_name_3} ${repo_dir_5}
     __status=$?
-    git clone https://github.com/MADMAN-Modding/${repo_name_3}
-    __status=$?
+    code_9="${__status}"
+        if [ "$(( code_9 != 0 ))" != 0 ]; then
+            echo "Failed to clone, exited with ${code_9}"
+            exit "${code_9}"
+        fi
     echo "Repo cloned."
-fi
-cd /app/data/${repo_name_3}
-__status=$?
-if [ "${cloned_6}" != 0 ]; then
+else
     echo "Repo already cloned, pulling latest..."
-    git pull
+    git -C ${repo_dir_5} pull
     __status=$?
+    code_10="${__status}"
+        if [ "$(( code_10 != 0 ))" != 0 ]; then
+            echo "Failed to pull, exited with ${code_10}"
+            exit "${code_10}"
+        fi
     echo "Latest pulled."
 fi
-echo "Copying .env..."
-cp .env /${repo_name_3}
+cd ${repo_dir_5}
 __status=$?
+echo "Copying .env..."
+cp ${work_dir_4}/.env .env
+__status=$?
+code_11="${__status}"
+    if [ "$(( code_11 != 0 ))" != 0 ]; then
+        echo "Failed to copy .env, exited with ${code_11}"
+        exit "${code_11}"
+    fi
 echo "Copied .env."
 echo "Running bot, ensure .env is set correctly"
 cargo run --release
 __status=$?
+code_12="${__status}"
+    if [ "$(( code_12 != 0 ))" != 0 ]; then
+        echo "Failed to run bot, exited with ${code_12}"
+        exit "${code_12}"
+    fi

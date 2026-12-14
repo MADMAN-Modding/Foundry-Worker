@@ -1,35 +1,53 @@
 import { dir_exists } from "std/fs"
 
 let repo_name = "Foundry-Worker"
+let work_dir = "/app/data"
+let repo_dir = "{work_dir}/{repo_name}"
 
-let cloned = dir_exists("/app/data/{repo_name}")
+let cloned = dir_exists(repo_dir)
 
 if not cloned {
     echo("Repo not cloned, cloning now...")
 
-    trust $ cd /app/data/ $
-
-    trust $ git clone https://github.com/MADMAN-Modding/{repo_name} $
+    $ git clone https://github.com/MADMAN-Modding/{repo_name} {repo_dir} $ exited(code) {
+        if code != 0 {
+            echo("Failed to clone, exited with {code}")
+            exit(code)
+        }
+    }
 
     echo("Repo cloned.")
-}
-
-trust $ cd /app/data/{repo_name} $
-
-if cloned {
+} else {
     echo("Repo already cloned, pulling latest...")
 
-    trust $ git pull $
+    $ git -C {repo_dir} pull $ exited(code) {
+        if code != 0 {
+            echo("Failed to pull, exited with {code}")
+            exit(code)
+        }
+    }
 
     echo("Latest pulled.")
 }
 
+trust $ cd {repo_dir} $
+
 echo("Copying .env...")
 
-trust $ cp .env /{repo_name}$
+$ cp {work_dir}/.env .env $ exited(code) {
+    if code != 0 {
+        echo("Failed to copy .env, exited with {code}")
+        exit(code)
+    }
+}
 
 echo("Copied .env.")
 
 echo("Running bot, ensure .env is set correctly")
 
-trust $ cargo run --release $
+$ cargo run --release $ exited(code) {
+    if code != 0 {
+        echo("Failed to run bot, exited with {code}")
+        exit(code)
+    }
+}
