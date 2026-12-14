@@ -64,6 +64,10 @@ arg_getter!(
     /// The optional ability option
     get_ability_arg, "ability", ResolvedValue::String(ability) => ability, &str
 );
+arg_getter!(
+    // The optional skill option
+    get_skill_arg, "skill", ResolvedValue::String(skill) => skill, &str
+);
 
 #[cfg(test)]
 mod tests {
