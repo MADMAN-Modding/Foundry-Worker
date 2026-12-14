@@ -26,6 +26,7 @@ work_dir_4="/app/data"
 repo_dir_5="${work_dir_4}/${repo_name_3}"
 dir_exists__38_v0 "${repo_dir_5}"
 cloned_8="${ret_dir_exists38_v0}"
+# Clone repository
 if [ "$(( ! cloned_8 ))" != 0 ]; then
     echo "Repo not cloned, cloning now..."
     git clone https://github.com/MADMAN-Modding/${repo_name_3} ${repo_dir_5}
@@ -37,6 +38,7 @@ if [ "$(( ! cloned_8 ))" != 0 ]; then
         fi
     echo "Repo cloned."
 else
+    # Pull repository
     echo "Repo already cloned, pulling latest..."
     git -C ${repo_dir_5} pull
     __status=$?
@@ -47,10 +49,9 @@ else
         fi
     echo "Latest pulled."
 fi
-cd ${repo_dir_5}
-__status=$?
 echo "Copying .env..."
-cp ${work_dir_4}/.env .env
+# Copy from the work directory
+cp ${work_dir_4}/.env ${repo_dir_5}/.env
 __status=$?
 code_11="${__status}"
     if [ "$(( code_11 != 0 ))" != 0 ]; then
@@ -59,6 +60,7 @@ code_11="${__status}"
     fi
 echo "Copied .env."
 echo "Running bot, ensure .env is set correctly"
+# Run/build the bot
 cargo run --release
 __status=$?
 code_12="${__status}"

@@ -6,6 +6,7 @@ let repo_dir = "{work_dir}/{repo_name}"
 
 let cloned = dir_exists(repo_dir)
 
+// Clone repository
 if not cloned {
     echo("Repo not cloned, cloning now...")
 
@@ -17,7 +18,7 @@ if not cloned {
     }
 
     echo("Repo cloned.")
-} else {
+} else { // Pull repository
     echo("Repo already cloned, pulling latest...")
 
     $ git -C {repo_dir} pull $ exited(code) {
@@ -30,11 +31,10 @@ if not cloned {
     echo("Latest pulled.")
 }
 
-trust $ cd {repo_dir} $
-
 echo("Copying .env...")
 
-$ cp {work_dir}/.env .env $ exited(code) {
+// Copy from the work directory
+$ cp {work_dir}/.env {repo_dir}/.env $ exited(code) {
     if code != 0 {
         echo("Failed to copy .env, exited with {code}")
         exit(code)
@@ -45,6 +45,7 @@ echo("Copied .env.")
 
 echo("Running bot, ensure .env is set correctly")
 
+// Run/build the bot
 $ cargo run --release $ exited(code) {
     if code != 0 {
         echo("Failed to run bot, exited with {code}")
