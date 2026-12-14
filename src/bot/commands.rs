@@ -426,10 +426,17 @@ mod tests {
         assert_eq!(roll["options"][1]["name"], "ability");
         let roll_choices = roll["options"][1]["choices"].as_array().unwrap();
         assert_eq!(roll_choices.len(), 6);
-        assert_eq!(roll_choices[0]["name"], "STR");
-        assert_eq!(roll_choices[3]["name"], "INT");
-        assert_eq!(roll_choices[5]["name"], "CHA");
+        assert_eq!(roll_choices[0]["name"], "Strength");
+        assert_eq!(roll_choices[3]["name"], "Intelligence");
+        assert_eq!(roll_choices[5]["name"], "Charisma");
         assert_eq!(roll_choices[3]["value"], "int");
+
+        assert_eq!(roll["options"][2]["name"], "skill");
+        let skill_choices = roll["options"][2]["choices"].as_array().unwrap();
+        assert_eq!(skill_choices.len(), 18);
+        assert_eq!(skill_choices[0]["name"], "Acrobatics");
+        assert_eq!(skill_choices[2]["name"], "Arcana");
+        assert_eq!(skill_choices[2]["value"], "arc");
     }
 
     #[test]

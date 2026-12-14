@@ -1,12 +1,15 @@
 use crate::{
     api,
     bot::bot::Bot,
+    commands::sheet,
     util::{
         database,
-        wrappers::{get_ability_arg, get_formula_arg, quick_create_interaction_response},
+        wrappers::{
+            get_ability_arg, get_formula_arg, get_skill_arg, quick_create_interaction_response,
+        },
     },
 };
-use log::warn;
+use log::{debug, warn};
 use serde_json::{Number, Value};
 use serenity::all::{
     CommandInteraction, CommandOptionType, Context, CreateCommand, CreateCommandOption,
@@ -14,18 +17,26 @@ use serenity::all::{
 };
 
 pub fn roll_command() -> CreateCommand {
-    let abilities = ["str", "dex", "con", "int", "wis", "cha"];
+    let abilities = &sheet::ABILITIES;
+    let skills = &sheet::SKILLS;
 
-    let ability_option = abilities
-        .into_iter()
-        .fold(
-            CreateCommandOption::new(
-                CommandOptionType::String,
-                "ability",
-                "Ability modifier to add to your formula",
-            ),
-            |option, ability| option.add_string_choice(ability.to_uppercase(), ability),
-        );
+    let ability_option = abilities.into_iter().fold(
+        CreateCommandOption::new(
+            CommandOptionType::String,
+            "ability",
+            "Ability modifier to add to your formula",
+        ),
+        |option, ability| option.add_string_choice(ability.1, ability.0),
+    );
+
+    let skill_option = skills.into_iter().fold(
+        CreateCommandOption::new(
+            CommandOptionType::String,
+            "skill",
+            "Skill modifier to add to your formula",
+        ),
+        |option, skill| option.add_string_choice(skill.1, skill.0),
+    );
 
     CreateCommand::new("roll")
         .description("Roll dice or an ability check")
@@ -38,6 +49,7 @@ pub fn roll_command() -> CreateCommand {
             .required(true),
         )
         .add_option(ability_option)
+        .add_option(skill_option)
 }
 
 pub async fn roll(
@@ -61,7 +73,6 @@ pub async fn roll(
         }
     };
 
-
     if command.guild_id.is_none() {
         return quick_create_interaction_response("Guild ID error".to_string(), true);
     }
@@ -75,24 +86,23 @@ pub async fn roll(
     let Some(formula) = get_formula_arg(command) else {
         return quick_create_interaction_response("Missing the formula option".to_string(), true);
     };
-    let roll_res = api::pull_character_data::roll(
-        &world_id,
-        formula,
-        get_ability_arg(command),
-        &foundry_id,
-        &actor_id,
-    )
-    .await;
+    let ability = get_ability_arg(command);
+    let skill = get_skill_arg(command);
+    debug!("Roll options: formula={formula}, ability={ability:?}, skill={skill:?}");
+
+    let roll_res =
+        api::pull_character_data::roll(&world_id, formula, ability, skill, &foundry_id, &actor_id)
+            .await;
 
     // Try to roll
     match roll_res {
         Ok(v) => {
             let total = format_roll_response(v);
             if total.is_none() {
-                return quick_create_interaction_response("Failed to Roll".to_string(), true)
+                return quick_create_interaction_response("Failed to Roll".to_string(), true);
             }
             quick_create_interaction_response(format!("You rolled a(n): {}", total.unwrap()), true)
-        },
+        }
         Err(e) => {
             warn!("Error rolling: {e:?}");
 

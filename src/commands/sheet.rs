@@ -35,7 +35,7 @@ const PAGES: [(&str, PageBuilder); 6] = [
     ("Inventory", inventory_embed),
 ];
 
-const ABILITIES: [(&str, &str); 6] = [
+pub const ABILITIES: [(&str, &str); 6] = [
     ("str", "Strength"),
     ("dex", "Dexterity"),
     ("con", "Constitution"),
@@ -44,7 +44,7 @@ const ABILITIES: [(&str, &str); 6] = [
     ("cha", "Charisma"),
 ];
 
-const SKILLS: [(&str, &str); 18] = [
+pub const SKILLS: [(&str, &str); 18] = [
     ("acr", "Acrobatics"),
     ("ani", "Animal Handling"),
     ("arc", "Arcana"),
@@ -135,7 +135,8 @@ async fn build_page(
     };
 
     let res =
-        pull_character_data::get_actor(&client_id, &format!("Actor.{}", binding.get_actor_id())).await;
+        pull_character_data::get_actor(&client_id, &format!("Actor.{}", binding.get_actor_id()))
+            .await;
     log_result(&res, "Foundry actor fetch");
 
     let Ok(actor) = res else {
@@ -214,11 +215,31 @@ fn class_levels(class: &Value) -> i64 {
 }
 
 fn total_level(actor: &Value) -> i64 {
-    items(actor, "class").iter().map(|class| class_levels(class)).sum()
+    items(actor, "class")
+        .iter()
+        .map(|class| class_levels(class))
+        .sum()
 }
 
 fn proficiency(level: i64) -> i64 {
     2 + (level.max(1) - 1) / 4
+}
+
+fn skill_modifier_with_proficiency(actor: &Value, skill: &str, prof: i64) -> i64 {
+    let ability = actor
+        .pointer(&format!("/system/skills/{skill}/ability"))
+        .and_then(Value::as_str)
+        .unwrap_or("int");
+    let value = actor
+        .pointer(&format!("/system/skills/{skill}/value"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+
+    modifier(ability_score(actor, ability)) + (prof as f64 * value).floor() as i64
+}
+
+pub(crate) fn skill_modifier(actor: &Value, skill: &str) -> i64 {
+    skill_modifier_with_proficiency(actor, skill, proficiency(total_level(actor)))
 }
 
 // Foundry doesn't send max HP for this data, so it's rebuilt from each class's hit die advancement
@@ -235,7 +256,9 @@ fn max_hp(actor: &Value) -> i64 {
             .and_then(|die| die.trim_start_matches('d').parse::<i64>().ok())
             .unwrap_or(0);
 
-        let advancement = class.pointer("/system/advancement").and_then(Value::as_object);
+        let advancement = class
+            .pointer("/system/advancement")
+            .and_then(Value::as_object);
 
         for level in 1..=levels {
             let value = advancement
@@ -335,7 +358,11 @@ fn overview_embed(actor: &Value) -> CreateEmbed {
     let dex = modifier(ability_score(actor, "dex"));
 
     // Armor isn't calculated, so this is the unarmored value unless the sheet uses a flat AC
-    let ac = if actor.pointer("/system/attributes/ac/calc").and_then(Value::as_str) == Some("flat") {
+    let ac = if actor
+        .pointer("/system/attributes/ac/calc")
+        .and_then(Value::as_str)
+        == Some("flat")
+    {
         int_at(actor, "/system/attributes/ac/flat").unwrap_or(10)
     } else {
         10 + dex
@@ -343,7 +370,13 @@ fn overview_embed(actor: &Value) -> CreateEmbed {
 
     let classes = items(actor, "class")
         .iter()
-        .map(|class| format!("{} {}", class["name"].as_str().unwrap_or("?"), class_levels(class)))
+        .map(|class| {
+            format!(
+                "{} {}",
+                class["name"].as_str().unwrap_or("?"),
+                class_levels(class)
+            )
+        })
         .collect::<Vec<_>>()
         .join(" / ");
 
@@ -378,7 +411,8 @@ fn abilities_embed(actor: &Value) -> CreateEmbed {
         let score = ability_score(actor, key);
         let modifier = modifier(score);
 
-        let proficient = int_at(actor, &format!("/system/abilities/{}/proficient", key)).unwrap_or(0) == 1;
+        let proficient =
+            int_at(actor, &format!("/system/abilities/{}/proficient", key)).unwrap_or(0) == 1;
         let save = modifier + if proficient { prof } else { 0 };
 
         embed = embed.field(
@@ -403,22 +437,27 @@ fn skills_embed(actor: &Value) -> CreateEmbed {
     let lines: Vec<String> = SKILLS
         .iter()
         .map(|(key, name)| {
-            let ability = actor
-                .pointer(&format!("/system/skills/{}/ability", key))
-                .and_then(Value::as_str)
-                .unwrap_or("int");
-
             // 0 none, 0.5 half, 1 proficient, 2 expertise
             let value = actor
                 .pointer(&format!("/system/skills/{}/value", key))
                 .and_then(Value::as_f64)
                 .unwrap_or(0.0);
 
-            let bonus = modifier(ability_score(actor, ability)) + (prof as f64 * value).floor() as i64;
+            let bonus = skill_modifier_with_proficiency(actor, key, prof);
+            let ability = actor
+                .pointer(&format!("/system/skills/{}/ability", key))
+                .and_then(Value::as_str)
+                .unwrap_or("int");
 
             let marker = proficiency_marker(value);
 
-            format!("{} `{:+}` {} ({})", marker, bonus, name, ability.to_uppercase())
+            format!(
+                "{} `{:+}` {} ({})",
+                marker,
+                bonus,
+                name,
+                ability.to_uppercase()
+            )
         })
         .collect();
 
@@ -430,16 +469,25 @@ fn features_embed(actor: &Value) -> CreateEmbed {
 
     grouped_fields(
         page_embed(actor, "Features"),
-        [("class", "Class Features"), ("race", "Species Traits"), ("feat", "Feats")],
+        [
+            ("class", "Class Features"),
+            ("race", "Species Traits"),
+            ("feat", "Feats"),
+        ],
         "\n",
         |group| {
             let matching: Vec<&Value> = feats
                 .iter()
                 .copied()
-                .filter(|item| item.pointer("/system/type/value").and_then(Value::as_str) == Some(group))
+                .filter(|item| {
+                    item.pointer("/system/type/value").and_then(Value::as_str) == Some(group)
+                })
                 .collect();
 
-            item_names(&matching).iter().map(|name| format!("• {}", name)).collect()
+            item_names(&matching)
+                .iter()
+                .map(|name| format!("• {}", name))
+                .collect()
         },
     )
 }
@@ -448,7 +496,11 @@ fn spells_embed(actor: &Value) -> CreateEmbed {
     let spells = items(actor, "spell");
 
     let levels = (0..=9).map(|level| {
-        let heading = if level == 0 { "Cantrips".to_string() } else { format!("Level {}", level) };
+        let heading = if level == 0 {
+            "Cantrips".to_string()
+        } else {
+            format!("Level {}", level)
+        };
 
         (level, heading)
     });
@@ -581,7 +633,16 @@ mod tests {
 
     #[test]
     fn modifier_rounds_down_around_ten() {
-        let cases = [(1, -5), (7, -2), (8, -1), (9, -1), (10, 0), (11, 0), (12, 1), (20, 5)];
+        let cases = [
+            (1, -5),
+            (7, -2),
+            (8, -1),
+            (9, -1),
+            (10, 0),
+            (11, 0),
+            (12, 1),
+            (20, 5),
+        ];
 
         for (score, expected) in cases {
             assert_eq!(modifier(score), expected, "score {score}");
@@ -590,7 +651,18 @@ mod tests {
 
     #[test]
     fn proficiency_scales_with_level() {
-        let cases = [(-3, 2), (0, 2), (1, 2), (4, 2), (5, 3), (8, 3), (9, 4), (13, 5), (17, 6), (20, 6)];
+        let cases = [
+            (-3, 2),
+            (0, 2),
+            (1, 2),
+            (4, 2),
+            (5, 3),
+            (8, 3),
+            (9, 4),
+            (13, 5),
+            (17, 6),
+            (20, 6),
+        ];
 
         for (level, expected) in cases {
             assert_eq!(proficiency(level), expected, "level {level}");
@@ -715,7 +787,10 @@ mod tests {
         let embed = embed(overview_embed);
 
         assert_eq!(embed["title"], "Bob");
-        assert_eq!(embed["description"], "Level 5 Fighter 3 / Wizard 2\nElf - Sage");
+        assert_eq!(
+            embed["description"],
+            "Level 5 Fighter 3 / Wizard 2\nElf - Sage"
+        );
         assert_eq!(field(&embed, "HP"), Some("▰▰▰▰▱▱▱▱▱▱ 20/43 (+5 temp)"));
         assert_eq!(field(&embed, "AC"), Some("13"));
         assert_eq!(field(&embed, "Initiative"), Some("+3"));
@@ -787,7 +862,11 @@ mod tests {
     fn features_skip_empty_groups() {
         let embed = serde_json::to_value(features_embed(&json!({ "items": [] }))).unwrap();
 
-        assert!(embed.get("fields").is_none_or(|fields| fields.as_array().unwrap().is_empty()));
+        assert!(
+            embed
+                .get("fields")
+                .is_none_or(|fields| fields.as_array().unwrap().is_empty())
+        );
     }
 
     #[test]
@@ -835,7 +914,11 @@ mod tests {
     fn grouped_fields_supports_any_key_type() {
         let embed = grouped_fields(
             CreateEmbed::new(),
-            [(1, "Odd".to_string()), (2, "Even".to_string()), (3, "None".to_string())],
+            [
+                (1, "Odd".to_string()),
+                (2, "Even".to_string()),
+                (3, "None".to_string()),
+            ],
             "|",
             |n| match n {
                 1 => vec!["a".to_string(), "b".to_string()],
