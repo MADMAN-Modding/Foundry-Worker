@@ -121,9 +121,31 @@ fn roll_body(formula: &str, actor_id: &str) -> Value {
     })
 }
 
+fn ability_modifier(actor: &Value, ability: &str) -> Result<i64, std::io::Error> {
+    const ABILITIES: [&str; 6] = ["str", "dex", "con", "int", "wis", "cha"];
+
+    if !ABILITIES.contains(&ability) {
+        return Err(std::io::Error::other(format!(
+            "Unsupported ability: {ability}"
+        )));
+    }
+
+    let score = actor
+        .pointer(&format!("/system/abilities/{ability}/value"))
+        .and_then(Value::as_i64)
+        .ok_or_else(|| std::io::Error::other(format!("Missing {ability} ability score")))?;
+
+    Ok((score - 10).div_euclid(2))
+}
+
+fn formula_with_modifier(formula: &str, modifier: i64) -> String {
+    format!("{formula} {modifier:+}")
+}
+
 pub async fn roll(
     world_id: &str,
     formula: &str,
+    ability: Option<&str>,
     foundry_id: &str,
     actor_id: &str
 ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
@@ -135,12 +157,19 @@ pub async fn roll(
         Err(e) => return Err(e.into()),
     };
 
+    let formula = if let Some(ability) = ability {
+        let actor = get_actor(&client_id, &format!("Actor.{actor_id}")).await?;
+        formula_with_modifier(formula, ability_modifier(&actor, ability)?)
+    } else {
+        formula.to_string()
+    };
+
     let response = HTTP
         .post(format!("{}/roll", base_url()))
         .header("x-api-key", api_key())
         .query(&[("clientId", client_id.as_str())])
         .query(&[("userId", foundry_id)])
-        .json(&roll_body(formula, actor_id))
+        .json(&roll_body(&formula, actor_id))
         .send()
         .await?
         .error_for_status()?
@@ -192,7 +221,23 @@ mod tests {
             ),
             ("GET", "/get") => (
                 200,
-                json!({ "data": { "name": "Bob", "items": [] } }).to_string(),
+                json!({
+                    "data": {
+                        "name": "Bob",
+                        "system": {
+                            "abilities": {
+                                "str": { "value": 15 },
+                                "dex": { "value": 10 },
+                                "con": { "value": 9 },
+                                "int": { "value": 10 },
+                                "wis": { "value": 10 },
+                                "cha": { "value": 10 }
+                            }
+                        },
+                        "items": []
+                    }
+                })
+                .to_string(),
             ),
             ("POST", "/roll") => (200, json!({ "total": 14 }).to_string()),
             ("GET", "/garbage") => (200, "not json".to_string()),
@@ -351,6 +396,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn ability_modifier_uses_the_actor_score_and_rounds_down() {
+        let actor = json!({
+            "system": {
+                "abilities": {
+                    "con": { "value": 9 },
+                    "str": { "value": 15 }
+                }
+            }
+        });
+
+        assert_eq!(ability_modifier(&actor, "con").unwrap(), -1);
+        assert_eq!(ability_modifier(&actor, "str").unwrap(), 2);
+    }
+
+    #[test]
+    fn ability_modifier_rejects_unknown_or_missing_scores() {
+        let actor = json!({ "system": { "abilities": {} } });
+
+        assert!(ability_modifier(&actor, "luck").is_err());
+        assert!(ability_modifier(&actor, "con").is_err());
+    }
+
+    #[test]
+    fn formula_with_modifier_formats_positive_and_negative_values() {
+        assert_eq!(formula_with_modifier("1d20", 2), "1d20 +2");
+        assert_eq!(formula_with_modifier("1d20", -1), "1d20 -1");
+    }
+
     #[tokio::test]
     async fn resolve_client_id_finds_the_online_client() {
         relay().await;
@@ -399,7 +473,7 @@ mod tests {
     async fn roll_posts_the_formula_as_json() {
         relay().await;
 
-        let result = roll("w1", "2d6", "abcd", "1234").await.unwrap();
+        let result = roll("w1", "2d6", None, "abcd", "1234").await.unwrap();
 
         assert_eq!(result["total"], 14);
 
@@ -412,10 +486,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn roll_adds_modifier_from_actor_score() {
+        relay().await;
+
+        roll("w1", "1d20", Some("con"), "modifier-test", "1234")
+            .await
+            .unwrap();
+
+        let (_, _, _, body) =
+            seen("POST", "/roll?clientId=c1&userId=modifier-test").unwrap();
+        let body: Value = serde_json::from_str(&body).unwrap();
+
+        assert_eq!(body["formula"], "1d20 -1");
+    }
+
+    #[tokio::test]
     async fn roll_errors_when_world_has_no_online_client() {
         relay().await;
 
-        assert!(roll("missing", "2d6", "abcd", "1234").await.is_err());
+        assert!(roll("missing", "2d6", None, "abcd", "1234").await.is_err());
     }
 
     #[tokio::test]

@@ -420,6 +420,16 @@ mod tests {
         assert_eq!(find("remove_admin")["options"][0]["name"], "user");
         assert_eq!(find("set_world_id")["options"][0]["name"], "id");
         assert_eq!(find("roll")["options"][0]["name"], "formula");
+
+        let roll = find("roll");
+        assert!(roll["options"][0]["choices"].as_array().unwrap().is_empty());
+        assert_eq!(roll["options"][1]["name"], "ability");
+        let roll_choices = roll["options"][1]["choices"].as_array().unwrap();
+        assert_eq!(roll_choices.len(), 6);
+        assert_eq!(roll_choices[0]["name"], "STR");
+        assert_eq!(roll_choices[3]["name"], "INT");
+        assert_eq!(roll_choices[5]["name"], "CHA");
+        assert_eq!(roll_choices[3]["value"], "int");
     }
 
     #[test]

@@ -60,6 +60,10 @@ arg_getter!(
     /// The `formula` option
     get_formula_arg, "formula", ResolvedValue::String(formula) => formula, &str
 );
+arg_getter!(
+    /// The optional ability option
+    get_ability_arg, "ability", ResolvedValue::String(ability) => ability, &str
+);
 
 #[cfg(test)]
 mod tests {

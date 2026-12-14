@@ -3,7 +3,7 @@ use crate::{
     bot::bot::Bot,
     util::{
         database,
-        wrappers::{get_formula_arg, quick_create_interaction_response},
+        wrappers::{get_ability_arg, get_formula_arg, quick_create_interaction_response},
     },
 };
 use log::warn;
@@ -14,16 +14,30 @@ use serenity::all::{
 };
 
 pub fn roll_command() -> CreateCommand {
+    let abilities = ["str", "dex", "con", "int", "wis", "cha"];
+
+    let ability_option = abilities
+        .into_iter()
+        .fold(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "ability",
+                "Ability modifier to add to your formula",
+            ),
+            |option, ability| option.add_string_choice(ability.to_uppercase(), ability),
+        );
+
     CreateCommand::new("roll")
-        .description("Roll a dice using the formula ")
+        .description("Roll dice or an ability check")
         .add_option(
             CreateCommandOption::new(
                 CommandOptionType::String,
                 "formula",
-                "Dice formula (for example, 2d6)",
+                "Dice or ability formula",
             )
             .required(true),
         )
+        .add_option(ability_option)
 }
 
 pub async fn roll(
@@ -61,8 +75,14 @@ pub async fn roll(
     let Some(formula) = get_formula_arg(command) else {
         return quick_create_interaction_response("Missing the formula option".to_string(), true);
     };
-
-    let roll_res = api::pull_character_data::roll(&world_id, formula, &foundry_id, &actor_id).await;
+    let roll_res = api::pull_character_data::roll(
+        &world_id,
+        formula,
+        get_ability_arg(command),
+        &foundry_id,
+        &actor_id,
+    )
+    .await;
 
     // Try to roll
     match roll_res {
