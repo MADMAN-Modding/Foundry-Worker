@@ -12,10 +12,7 @@ use serenity::{
 };
 
 use crate::{
-    bot::Bot,
-    commands::{character::bind_foundry_user_command, roll::roll_command, sheet::sheet_command},
-    database::config::Config,
-    util::{
+    bot::Bot, commands::{character::bind_foundry_user_command, roll::roll_command, sheet::sheet_command}, database::config::Config, util::{
         collections::{add_unique, remove_item},
         database::{insert_struct, load_config},
         logging::log_result,
@@ -35,7 +32,7 @@ pub fn create_commands() -> Vec<CreateCommand> {
         set_world_id_command(),
         bind_foundry_user_command(),
         sheet_command(),
-        roll_command(),
+        roll_command()
     ]
 }
 

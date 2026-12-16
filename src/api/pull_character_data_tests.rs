@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::{
     api::pull_character_data::{
         ClientEntry, ClientsResponse, Data, FoundryPlayer, ability_modifier, find_online_client,
-        formula_with_modifier, get_actor, get_actor_details, get_json, list_users,
+        formula_with_modifiers, get_actor, get_actor_details, get_json, list_users,
         resolve_client_id, roll, roll_body, skill_modifier,
     },
     constants::{API_KEY, URL},
@@ -52,12 +52,12 @@ fn respond(method: &str, target: &str) -> (u16, String) {
                     "name": "Bob",
                     "system": {
                         "abilities": {
-                            "str": { "value": 15 },
-                            "dex": { "value": 10 },
-                            "con": { "value": 9 },
-                            "int": { "value": 13 },
-                            "wis": { "value": 10 },
-                            "cha": { "value": 10 }
+                            "str": { "value": 15, "proficient": 1 },
+                            "dex": { "value": 10, "proficient": 1 },
+                            "con": { "value": 9, "proficient": 0 },
+                            "int": { "value": 13, "proficient": 0 },
+                            "wis": { "value": 10, "proficient": 0 },
+                            "cha": { "value": 10, "proficient": 0 }
                         },
                         "skills": {
                             "ste": { "total": 5 },
@@ -327,9 +327,16 @@ fn skill_modifier_rejects_unknown_or_missing_values() {
 }
 
 #[test]
-fn formula_with_modifier_formats_positive_and_negative_values() {
-    assert_eq!(formula_with_modifier("1d20", 2), "1d20 +2");
-    assert_eq!(formula_with_modifier("1d20", -1), "1d20 -1");
+fn formula_with_modifiers_keeps_each_modifier_separate() {
+    assert_eq!(
+        formula_with_modifiers("1d20", Some(2), Some(3)),
+        "1d20 +2 +3"
+    );
+    assert_eq!(
+        formula_with_modifiers("1d20", Some(-1), Some(2)),
+        "1d20 -1 +2"
+    );
+    assert_eq!(formula_with_modifiers("1d20", None, None), "1d20");
 }
 
 #[tokio::test]
@@ -396,7 +403,7 @@ async fn get_actor_details_requests_selected_values() {
 async fn roll_posts_the_formula_as_json() {
     relay().await;
 
-    let result = roll("w1", "2d6", None, None, "abcd", "1234").await.unwrap();
+    let result = roll("w1", "2d6", None, None, "abcd", "1234", false).await.unwrap();
 
     assert_eq!(result["total"], 14);
 
@@ -412,7 +419,7 @@ async fn roll_posts_the_formula_as_json() {
 async fn roll_falls_back_to_actor_score_when_foundry_modifier_is_unavailable() {
     relay().await;
 
-    roll("w1", "1d20", Some("con"), None, "modifier-test", "1234")
+    roll("w1", "1d20", Some("con"), None, "modifier-test", "1234", false)
         .await
         .unwrap();
 
@@ -426,7 +433,7 @@ async fn roll_falls_back_to_actor_score_when_foundry_modifier_is_unavailable() {
 async fn roll_uses_foundry_ability_modifier() {
     relay().await;
 
-    roll("w1", "1d20", Some("str"), None, "ability-test", "1234")
+    roll("w1", "1d20", Some("str"), None, "ability-test", "1234", false)
         .await
         .unwrap();
 
@@ -445,7 +452,7 @@ async fn roll_uses_foundry_ability_modifier() {
 async fn roll_adds_foundry_skill_total() {
     relay().await;
 
-    roll("w1", "1d20", None, Some("ste"), "skill-test", "1234")
+    roll("w1", "1d20", None, Some("ste"), "skill-test", "1234", false)
         .await
         .unwrap();
 
@@ -473,6 +480,7 @@ async fn roll_uses_actor_skill_data_when_foundry_total_is_unavailable() {
         Some("arc"),
         "derived-skill-test",
         "1234",
+        false
     )
     .await
     .unwrap();
@@ -494,6 +502,7 @@ async fn roll_rejects_both_ability_and_skill() {
         Some("ste"),
         "both-modifiers-test",
         "1234",
+        false
     )
     .await;
 
@@ -506,7 +515,7 @@ async fn roll_errors_when_world_has_no_online_client() {
     relay().await;
 
     assert!(
-        roll("missing", "2d6", None, None, "abcd", "1234")
+        roll("missing", "2d6", None, None, "abcd", "1234", false)
             .await
             .is_err()
     );

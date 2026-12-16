@@ -160,7 +160,7 @@ impl EventHandler for Bot {
                 "set_world_id" => set_world_id,
                 "bind_foundry_user" => bind_foundry_user,
                 "sheet" => sheet,
-                "roll" => roll,
+                "roll" => roll
             });
         }
     }

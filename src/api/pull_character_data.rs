@@ -218,9 +218,17 @@ fn skill_modifier(actor: &Value, skill: &str) -> Result<i64, std::io::Error> {
     Ok(modifier)
 }
 
-/// Combines a dice formula with a modifier, formatting it as a string
-fn formula_with_modifier(formula: &str, modifier: i64) -> String {
-    format!("{formula} {modifier:+}")
+fn formula_with_modifiers(
+    formula: &str,
+    modifier: Option<i64>,
+    saving_bonus: Option<i64>,
+) -> String {
+    [modifier, saving_bonus]
+        .into_iter()
+        .flatten()
+        .fold(formula.to_string(), |formula, modifier| {
+            format!("{formula} {modifier:+}")
+        })
 }
 
 pub async fn roll(
@@ -230,6 +238,7 @@ pub async fn roll(
     skill: Option<&str>,
     foundry_id: &str,
     actor_id: &str,
+    is_saving: bool,
 ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
     let client_id = match resolve_client_id(world_id).await {
         Ok(Some(v)) => v,
@@ -239,7 +248,7 @@ pub async fn roll(
         Err(e) => return Err(e.into()),
     };
 
-    let modifier = match (ability, skill) {
+    let (modifier, saving_bonus) = match (ability, skill) {
         (Some(ability), None) => {
             validate_ability(ability)?;
             let actor_uuid = format!("Actor.{actor_id}");
@@ -264,12 +273,17 @@ pub async fn roll(
                 }
             };
 
+            let actor = get_actor(&client_id, &actor_uuid).await?;
+
+            let saving_bonus = if is_saving {
+                Some(proficiency_bonus(total_level(&actor)))
+            } else {
+                None
+            };
+
             match modifier {
-                Some(modifier) => Some(modifier),
-                None => {
-                    let actor = get_actor(&client_id, &actor_uuid).await?;
-                    Some(ability_modifier(&actor, ability)?)
-                }
+                Some(modifier) => (Some(modifier), saving_bonus),
+                None => (Some(ability_modifier(&actor, ability)?), saving_bonus),
             }
         }
         (None, Some(skill)) => {
@@ -296,22 +310,19 @@ pub async fn roll(
             };
 
             match total {
-                Some(total) => Some(total),
+                Some(total) => (Some(total), None),
                 None => {
                     let actor = get_actor(&client_id, &actor_uuid).await?;
-                    Some(skill_modifier(&actor, skill)?)
+                    (Some(skill_modifier(&actor, skill)?), None)
                 }
             }
         }
-        (None, None) => None,
+        (None, None) => (None, None),
         (Some(_), Some(_)) => {
             return Err(std::io::Error::other("Choose either an ability or a skill").into());
         }
     };
-    let formula = modifier.map_or_else(
-        || formula.to_string(),
-        |modifier| formula_with_modifier(formula, modifier),
-    );
+    let formula = formula_with_modifiers(formula, modifier, saving_bonus);
 
     let response = HTTP
         .post(format!("{}/roll", base_url()))
@@ -326,4 +337,19 @@ pub async fn roll(
         .await?;
 
     Ok(response)
+}
+
+/// Get the total level by summing all class levels
+fn total_level(actor: &Value) -> i64 {
+    actor["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["type"].as_str() == Some("class"))
+        .filter_map(|item| item.pointer("/system/levels").and_then(Value::as_i64))
+        .sum()
+}
+
+fn proficiency_bonus(level: i64) -> i64 {
+    2 + ((level - 1).max(0) / 4)
 }

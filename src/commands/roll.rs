@@ -5,7 +5,8 @@ use crate::{
     util::{
         database,
         wrappers::{
-            get_ability_arg, get_formula_arg, get_skill_arg, quick_create_interaction_response,
+            get_ability_arg, get_formula_arg, get_saving_arg, get_skill_arg,
+            quick_create_interaction_response,
         },
     },
 };
@@ -38,18 +39,21 @@ pub fn roll_command() -> CreateCommand {
         |option, skill| option.add_string_choice(skill.1, skill.0),
     );
 
+    let saving_option = CreateCommandOption::new(
+        CommandOptionType::Boolean,
+        "saving",
+        "is this a saving throw?",
+    );
+
     CreateCommand::new("roll")
         .description("Roll dice or an ability check")
         .add_option(
-            CreateCommandOption::new(
-                CommandOptionType::String,
-                "formula",
-                "Dice or ability formula",
-            )
-            .required(true),
+            CreateCommandOption::new(CommandOptionType::String, "formula", "Dice formula")
+                .required(true),
         )
         .add_option(ability_option)
         .add_option(skill_option)
+        .add_option(saving_option)
 }
 
 pub async fn roll(
@@ -88,11 +92,24 @@ pub async fn roll(
     };
     let ability = get_ability_arg(command);
     let skill = get_skill_arg(command);
+    let is_saving = get_saving_arg(command).unwrap_or(false);
+
+    if is_saving && skill.is_some() {
+        return quick_create_interaction_response("Saving cannot be true for skill checks".to_string(), true);
+    }
+
     debug!("Roll options: formula={formula}, ability={ability:?}, skill={skill:?}");
 
-    let roll_res =
-        api::pull_character_data::roll(&world_id, formula, ability, skill, &foundry_id, &actor_id)
-            .await;
+    let roll_res = api::pull_character_data::roll(
+        &world_id,
+        formula,
+        ability,
+        skill,
+        &foundry_id,
+        &actor_id,
+        is_saving,
+    )
+    .await;
 
     // Try to roll
     match roll_res {

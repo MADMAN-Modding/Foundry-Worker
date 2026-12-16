@@ -69,6 +69,11 @@ arg_getter!(
     get_skill_arg, "skill", ResolvedValue::String(skill) => skill, &str
 );
 
+arg_getter!(
+    // The optional saving bonus option
+    get_saving_arg, "saving", ResolvedValue::Boolean(saving) => saving, bool
+);
+
 #[cfg(test)]
 #[path = "wrappers_tests.rs"]
 mod tests;
