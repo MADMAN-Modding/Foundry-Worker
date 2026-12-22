@@ -60,6 +60,8 @@ code_11="${__status}"
     fi
 echo "Copied .env."
 echo "Running bot, ensure .env is set correctly"
+cd ${repo_dir_5}
+__status=$?
 # Run/build the bot
 cargo run --release
 __status=$?

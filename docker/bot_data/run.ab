@@ -45,6 +45,7 @@ echo("Copied .env.")
 
 echo("Running bot, ensure .env is set correctly")
 
+trust $ cd {repo_dir} $
 // Run/build the bot
 $ cargo run --release $ exited(code) {
     if code != 0 {
